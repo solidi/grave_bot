@@ -683,7 +683,10 @@ void UTIL_ShowMenu( edict_t *pEdict, int slots, int displaytime, bool needmore, 
 void UTIL_BuildFileName(char *filename, char *arg1, char *arg2)
 {
 	if (mod_id == VALVE_DLL)
-		strcpy(filename, ICE_MOD_NAME "/");
+	{
+		strcpy(filename, g_szModDir); // running MOD folder (GiveFnptrsToDll)
+		strcat(filename, "/");
+	}
 	else if (mod_id == CRABBED_DLL)
 		strcpy(filename, "crabbed/");
 	else if (mod_id == SI_DLL)
