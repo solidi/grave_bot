@@ -58,8 +58,38 @@
 enginefuncs_t g_engfuncs;
 globalvars_t  *gpGlobals;
 char g_argv[1024];
+char g_szModDir[MOD_DIR_MAX] = "";
 
 static FILE *fp;
+
+#ifndef __linux__
+	#define ICE_LIBRARY "dlls/ice.dll"
+#else
+	#define ICE_LIBRARY "dlls/ice.so"
+#endif
+
+// Cold Ice is recognised by its own server library in the running MOD folder,
+// not by the folder name, so a renamed (versioned) folder needs no bot change.
+static bool ColdIceLibraryPresent( void )
+{
+	char path[MOD_DIR_MAX + 32];
+	snprintf(path, sizeof(path), "%s/" ICE_LIBRARY, g_szModDir);
+	if (access(path, 0) != -1)
+		return true;
+
+	// Not on disk: the Steam/PAK file system may still serve it (it is
+	// extracted next to the MOD in GiveFnptrsToDll). Call g_engfuncs directly:
+	// the LOAD_FILE_FOR_ME / FREE_FILE macros (enginecallback.h) are not
+	// included in METAMOD_BUILD, and this helper is compiled in both builds.
+	int filesize = 0;
+	unsigned char *filebuf = (*g_engfuncs.pfnLoadFileForMe)((char *)ICE_LIBRARY, &filesize);
+	if (filebuf != NULL)
+	{
+		(*g_engfuncs.pfnFreeFile)(filebuf);
+		return true;
+	}
+	return false;
+}
 
 extern int mod_id;
 
@@ -99,12 +129,12 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 {
 	int pos;
 	char game_dir[256];
-	char mod_name[32];
-	
+
    #ifndef METAMOD_BUILD
 	   unsigned char *filebuf;
 	   int filesize;
 	   FILE *filep;
+	   char lib_path[MOD_DIR_MAX + 32];
    #endif
 
    // get the engine functions from the engine... //Removed support for Non-Steam - [APG]RoboCop[CL]
@@ -132,53 +162,44 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 	if (pos > 0)
 		pos++; // found one ? skip it
 	
-	strcpy(mod_name, &game_dir[pos]);
-	
-	if (strcmpi(mod_name, ICE_MOD_NAME) == 0)
+	// bounded copy: the folder name is only known at run time now
+	strncpy(g_szModDir, &game_dir[pos], sizeof(g_szModDir) - 1);
+	g_szModDir[sizeof(g_szModDir) - 1] = '\0';
+
+	// Cold Ice under any folder name: identified by its server library,
+	// see ColdIceLibraryPresent.
+	if (strcmpi(g_szModDir, "crabbed") != 0 && strcmpi(g_szModDir, "si") != 0 &&
+		ColdIceLibraryPresent())
 	{
 		mod_id = VALVE_DLL;
 
       #ifndef METAMOD_BUILD
-         #ifndef __linux__		
-		         // test if the game DLL file is NOT available outside of the Steam/PAK cache
-		         if (access(ICE_MOD_NAME "/dlls/ice.dll", 0) == -1)
-		         {
-			         filebuf = LOAD_FILE_FOR_ME ("dlls/ice.dll", &filesize);
-			         if (filebuf != NULL)
-			         {
-				         filep = fopen (ICE_MOD_NAME "/dlls/ice.dll", "wb");
-				         if (filep != NULL)
-				         {
-					         fwrite (filebuf, 1, filesize, filep); // if in cache, then extract it
-					         fclose (filep);
-				         }
-				         FREE_FILE (filebuf);
-			         }
-		         }
+		   snprintf(lib_path, sizeof(lib_path), "%s/" ICE_LIBRARY, g_szModDir);
 
-		         h_Library = LoadLibrary(ICE_MOD_NAME "/dlls/ice.dll"); // and load the library
+		   // test if the game DLL file is NOT available outside of the Steam/PAK cache
+		   if (access(lib_path, 0) == -1)
+		   {
+			   filebuf = LOAD_FILE_FOR_ME ((char *)ICE_LIBRARY, &filesize);
+			   if (filebuf != NULL)
+			   {
+				   filep = fopen (lib_path, "wb");
+				   if (filep != NULL)
+				   {
+					   fwrite (filebuf, 1, filesize, filep); // if in cache, then extract it
+					   fclose (filep);
+				   }
+				   FREE_FILE (filebuf);
+			   }
+		   }
+
+         #ifndef __linux__
+		   h_Library = LoadLibrary(lib_path); // and load the library
          #else
-		         // test if the game DLL file is NOT available outside of the Steam/PAK cache
-		         if (access(ICE_MOD_NAME "/dlls/ice.so", 0) == -1)
-		         {
-			         filebuf = LOAD_FILE_FOR_ME ("dlls/ice.so", &filesize);
-			         if (filebuf != NULL)
-			         {
-				         filep = fopen (ICE_MOD_NAME "/dlls/ice.so", "wb");
-				         if (filep != NULL)
-				         {
-					         fwrite (filebuf, 1, filesize, filep); // if in cache, then extract it
-					         fclose (filep);
-				         }
-				         FREE_FILE (filebuf);
-			         }
-		         }
-
-		         h_Library = dlopen(ICE_MOD_NAME "/dlls/ice.so", RTLD_NOW);
+		   h_Library = dlopen(lib_path, RTLD_NOW);
          #endif
       #endif
 	}
-	else if (strcmpi(mod_name, "crabbed") == 0)
+	else if (strcmpi(g_szModDir, "crabbed") == 0)
 	{
 		mod_id = CRABBED_DLL;
 
@@ -190,7 +211,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
          #endif
       #endif
 	}
-	else if (strcmpi(mod_name, "si") == 0)
+	else if (strcmpi(g_szModDir, "si") == 0)
 	{
 		mod_id = SI_DLL;
 

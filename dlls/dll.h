@@ -9,7 +9,12 @@
 #ifndef DLL_H
 #define DLL_H
 
-#define ICE_MOD_NAME "ice_v1_2"
+// Folder of the running MOD as the engine reports it (GET_GAME_DIR, i.e. the
+// "gamedir" in liblist.gam, the versioned Cold Ice folder). Set once in GiveFnptrsToDll
+// (h_export.cpp) and used for every MOD-relative path, so a Cold Ice version
+// bump (folder rename) needs no change here.
+#define MOD_DIR_MAX 64
+extern char g_szModDir[MOD_DIR_MAX];
 
 // DLL prototypes (from engine\eiface.h)...
 void GameDLLInit( void );
