@@ -78,12 +78,14 @@ static bool ColdIceLibraryPresent( void )
 		return true;
 
 	// Not on disk: the Steam/PAK file system may still serve it (it is
-	// extracted next to the MOD in GiveFnptrsToDll).
+	// extracted next to the MOD in GiveFnptrsToDll). Call g_engfuncs directly:
+	// the LOAD_FILE_FOR_ME / FREE_FILE macros (enginecallback.h) are not
+	// included in METAMOD_BUILD, and this helper is compiled in both builds.
 	int filesize = 0;
-	unsigned char *filebuf = LOAD_FILE_FOR_ME((char *)ICE_LIBRARY, &filesize);
+	unsigned char *filebuf = (*g_engfuncs.pfnLoadFileForMe)((char *)ICE_LIBRARY, &filesize);
 	if (filebuf != NULL)
 	{
-		FREE_FILE(filebuf);
+		(*g_engfuncs.pfnFreeFile)(filebuf);
 		return true;
 	}
 	return false;
