@@ -1456,8 +1456,11 @@ edict_t *BotLootFindBestVisibleCrate( bot_t *pBot, float maxDist )
 
 #define LOOT_CRATE_SHARE_PENALTY 512.0f
 
-// True when another living bot on myTeam already has pCrate as its
-// cached BREAKER pick.
+// True when another living bot on myTeam currently has pCrate as its
+// BREAKER pick.  Only a live claim counts: the slot is in use, the bot is
+// still a BREAKER (other roles leave the old index behind), and its pick
+// cache hasn't expired (a BREAKER re-picks, and so renews it, every
+// LOOT_CRATE_PICK_CADENCE; one detouring for a weapon doesn't).
 static bool BotLootCrateClaimedByTeammate( edict_t *pCrate, bot_t *pSelf, int myTeam )
 {
 	if (FNullEnt(pCrate)) return false;
@@ -1466,7 +1469,11 @@ static bool BotLootCrateClaimedByTeammate( edict_t *pCrate, bot_t *pSelf, int my
 	{
 		bot_t *pOther = &bots[i];
 		if (pOther == pSelf) continue;
+		if (!pOther->is_used) continue;
 		if (pOther->i_loot_crate_target_index != crateIdx) continue;
+		if (pOther->f_loot_crate_target_time <= gpGlobals->time) continue;
+		if (pOther->i_loot_role != LOOT_ROLE_BREAKER
+			&& pOther->i_loot_role != LOOT_ROLE_NONE) continue;
 		if (FNullEnt(pOther->pEdict) || pOther->pEdict->free) continue;
 		if (!(pOther->pEdict->v.flags & FL_CLIENT)) continue;
 		if (!IsAlive(pOther->pEdict)) continue;
