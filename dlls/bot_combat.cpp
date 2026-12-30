@@ -1187,7 +1187,14 @@ static void BotLootFindEntities( void )
 	while ((pEnt = UTIL_FindEntityByClassname(pEnt, "loot_entity")) != NULL)
 	{
 		if (FNullEnt(pEnt) || pEnt->free) continue;
-		if (pEnt->v.effects & EF_NODRAW)  continue; // held → invisible
+		if (pEnt->v.effects & EF_NODRAW)  continue; // hidden
+		// Held: CaptureCharm no longer hides the loot; it attaches it to
+		// the carrier (MOVETYPE_FOLLOW + aiment) and stays drawn.  Without
+		// this filter a carried loot reads as "loose", every bot is forced
+		// to GRABBER and runs at the carrier, and ESCORT / RECOVERER never
+		// run.  CLootEntity::Drop clears aiment and restores MOVETYPE_TOSS.
+		if (pEnt->v.movetype == MOVETYPE_FOLLOW) continue;
+		if (!FNullEnt(pEnt->v.aiment))         continue;
 		s_pLootEntity = pEnt;
 		break;
 	}
@@ -1447,6 +1454,35 @@ edict_t *BotLootFindBestVisibleCrate( bot_t *pBot, float maxDist )
 	return pBest;
 }
 
+#define LOOT_CRATE_SHARE_PENALTY 512.0f
+
+// True when another living bot on myTeam currently has pCrate as its
+// BREAKER pick.  Only a live claim counts: the slot is in use, the bot is
+// still a BREAKER (other roles leave the old index behind), and its pick
+// cache hasn't expired (a BREAKER re-picks, and so renews it, every
+// LOOT_CRATE_PICK_CADENCE; one detouring for a weapon doesn't).
+static bool BotLootCrateClaimedByTeammate( edict_t *pCrate, bot_t *pSelf, int myTeam )
+{
+	if (FNullEnt(pCrate)) return false;
+	int crateIdx = ENTINDEX(pCrate);
+	for (int i = 0; i < 32; i++)
+	{
+		bot_t *pOther = &bots[i];
+		if (pOther == pSelf) continue;
+		if (!pOther->is_used) continue;
+		if (pOther->i_loot_crate_target_index != crateIdx) continue;
+		if (pOther->f_loot_crate_target_time <= gpGlobals->time) continue;
+		if (pOther->i_loot_role != LOOT_ROLE_BREAKER
+			&& pOther->i_loot_role != LOOT_ROLE_NONE) continue;
+		if (FNullEnt(pOther->pEdict) || pOther->pEdict->free) continue;
+		if (!(pOther->pEdict->v.flags & FL_CLIENT)) continue;
+		if (!IsAlive(pOther->pEdict)) continue;
+		if (UTIL_GetTeam(pOther->pEdict) != myTeam) continue;
+		return true;
+	}
+	return false;
+}
+
 // Pick the nearest live crate.  Caches the choice on pBot
 // for LOOT_CRATE_PICK_CADENCE seconds to avoid thrashing.
 static edict_t *BotLootPickNearestCrate( bot_t *pBot )
@@ -1479,6 +1515,7 @@ static edict_t *BotLootPickNearestCrate( bot_t *pBot )
 
 	float bestDist = 1e9f;
 	edict_t *pBest = NULL;
+	int myTeam = UTIL_GetTeam(pEdict);
 	for (int i = 0; i < s_loot_crate_count; i++)
 	{
 		edict_t *pC = s_loot_crates[i];
@@ -1491,6 +1528,12 @@ static edict_t *BotLootPickNearestCrate( bot_t *pBot )
 			&& !BotLootIsOnTopOfCrate(pEdict, pC))
 			continue;
 		float d = (pC->v.origin - pEdict->v.origin).Length();
+		// Spread the search: teams spawn together, so without this every
+		// teammate picks the same nearest crate.  A crate a living teammate
+		// bot already targets costs LOOT_CRATE_SHARE_PENALTY extra, so the
+		// team fans out unless the alternative is much farther away.
+		if (BotLootCrateClaimedByTeammate(pC, pBot, myTeam))
+			d += LOOT_CRATE_SHARE_PENALTY;
 		if (d < bestDist) { bestDist = d; pBest = pC; }
 	}
 
@@ -6391,8 +6434,12 @@ void BotShootAtEnemy( bot_t *pBot )
 	if (pBot->curr_waypoint_index == -1 || pBot->f_ignore_wpt_time > gpGlobals->time)
 	{
 		pBot->f_move_speed = pBot->f_max_speed;
+		// Back off at point-blank range, except with melee that needs it
+		// (fists: Loot respawns players with fists only, and a bot that
+		// backs away from a crate or player it can only punch never hits).
 		if (((f_distance < 64 && !pBot->b_longjump) || (f_distance < 128 && pBot->b_longjump)) &&
-			pBot->current_weapon.iId != SI_WEAPON_BRIEFCASE && pBot->current_weapon.iId != VALVE_WEAPON_CROWBAR)
+			pBot->current_weapon.iId != SI_WEAPON_BRIEFCASE && pBot->current_weapon.iId != VALVE_WEAPON_CROWBAR &&
+			pBot->current_weapon.iId != VALVE_WEAPON_FISTS)
 			pBot->f_move_speed *= -1;
 		// bot skill 5 doesn't even try to strafe
 		if ((pBot->bot_skill + 1) < 5)

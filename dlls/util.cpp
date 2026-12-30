@@ -310,6 +310,24 @@ int UTIL_GetTeam(edict_t *pEntity)
 			return 1;
 		}
 
+		if (is_gameplay == GAME_LOOT)
+		{
+			// Loot forces each player's model to its team name
+			// (CHalfLifeLoot::s_TeamNames), independent of mp_teamlist,
+			// so match the four fixed names.  fuser4 can't be used: it
+			// reads RADAR_LOOT (16) on the carrier.  Indices equal the
+			// default mp_teamlist order; unknown models fall through.
+			static const char *s_lootTeams[4] = { "iceman", "santa", "gina", "frost" };
+			const char *pModel = g_engfuncs.pfnInfoKeyValue(
+				(*g_engfuncs.pfnGetInfoKeyBuffer)(pEntity), "model");
+			if (pModel)
+			{
+				for (int t = 0; t < 4; t++)
+					if (!strcmp(pModel, s_lootTeams[t]))
+						return t;
+			}
+		}
+
 		char *infobuffer;
 		char model_name[32];
 		
