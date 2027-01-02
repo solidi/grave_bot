@@ -2662,7 +2662,8 @@ void WaypointRouteInit()
 						from_to[matrix] = NULL;
 					}
 					
-					fclose(bfp);
+					if (bfp != NULL)
+						fclose(bfp);
 				}
 			}
 			
