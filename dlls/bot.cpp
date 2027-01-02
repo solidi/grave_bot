@@ -106,6 +106,7 @@ static int number_names = 0;
 // indicate which models are currently used for random model allocation
 bool valve_skin_used[VALVE_MAX_SKINS] = {
 	FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE};
+bool ice_skin_used[ICE_MAX_SKINS];  // zero-initialised: all FALSE
 		
 // store the names of the models...
 char *valve_bot_skins[VALVE_MAX_SKINS] = {
@@ -665,7 +666,7 @@ void BotCreate( edict_t *pPlayer, const char *arg1, const char *arg2,
 			
 			// pick a random skin
 			index = RANDOM_LONG(0, ICE_MAX_SKINS-1);
-			pSkinUsed = &valve_skin_used[0];
+			pSkinUsed = &ice_skin_used[0];
 			
 			// check if this skin has already been used...
 			while (pSkinUsed[index] == TRUE)
