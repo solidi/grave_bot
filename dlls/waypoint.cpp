@@ -1787,6 +1787,23 @@ void WaypointRemovePath(edict_t *pEntity, int cmd)
 }
 
 
+// A short read or an impossible count after WaypointInit() means the file is
+// truncated or corrupt: drop whatever was loaded so far so a half-built waypoint set is never used.
+static bool WaypointLoadAbort(FILE *bfp, const char *filename)
+{
+	SERVER_PRINT("Grave Bot waypoint file is truncated or corrupt: ");
+	SERVER_PRINT(filename);
+	SERVER_PRINT("\nWaypoints not loaded!\n");
+
+	fclose(bfp);
+
+	g_waypoint_paths = TRUE;  // free any paths added before the failure
+	WaypointInit();
+	g_waypoint_paths = FALSE;
+
+	return FALSE;
+}
+
 bool WaypointLoad(edict_t *pEntity, char *ext)
 {
 	char mapname[64];
@@ -1810,7 +1827,12 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 	// if file exists, read the waypoint structure from it
 	if (bfp != NULL)
 	{
-		fread(&header, sizeof(header), 1, bfp);
+		if (fread(&header, sizeof(header), 1, bfp) != 1)
+		{
+			SERVER_PRINT( "Grave Bot waypoint file header is truncated!\nWaypoints not loaded!\n");
+			fclose(bfp);
+			return FALSE;
+		}
 
 		// a corrupt or foreign header must not overrun waypoints[] / paths[]
 		if ((header.number_of_waypoints < 0) || (header.number_of_waypoints > MAX_WAYPOINTS))
@@ -1843,7 +1865,8 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 				{	// pre new waypoins
 					//fread(&waypoints[i], sizeof(waypoints[0]), 1, bfp);
 					//num_waypoints++;
-					fread(&waypoints[i], sizeof(old_waypoint), 1, bfp);
+					if (fread(&waypoints[i], sizeof(old_waypoint), 1, bfp) != 1)
+						return WaypointLoadAbort(bfp, filename);
 					for (int j = 0; j < 19; j++)
 						waypoints[i].item[j] = 0;
 					num_waypoints++;
@@ -1856,11 +1879,13 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 				for (index=0; index < num_waypoints; index++)
 				{
 					// read the number of paths from this node...
-					fread(&num, sizeof(num), 1, bfp);
+					if ((fread(&num, sizeof(num), 1, bfp) != 1) || (num < 0) || (num > MAX_WAYPOINTS))
+						return WaypointLoadAbort(bfp, filename);
 					
 					for (i=0; i < num; i++)
 					{
-						fread(&path_index, sizeof(path_index), 1, bfp);
+						if (fread(&path_index, sizeof(path_index), 1, bfp) != 1)
+							return WaypointLoadAbort(bfp, filename);
 						
 						if ((path_index >= 0) && (path_index < num_waypoints))
 							WaypointAddPath(index, path_index);
@@ -1900,7 +1925,8 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 				
 				for (i=0; i < header.number_of_waypoints; i++)
 				{
-					fread(&waypoints[i], sizeof(waypoints[0]), 1, bfp);
+					if (fread(&waypoints[i], sizeof(waypoints[0]), 1, bfp) != 1)
+						return WaypointLoadAbort(bfp, filename);
 					num_waypoints++;
 
 					if (waypoints[i].flags & W_FL_DEFEND)
@@ -1911,11 +1937,13 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 				for (index=0; index < num_waypoints; index++)
 				{
 					// read the number of paths from this node...
-					fread(&num, sizeof(num), 1, bfp);
+					if ((fread(&num, sizeof(num), 1, bfp) != 1) || (num < 0) || (num > MAX_WAYPOINTS))
+						return WaypointLoadAbort(bfp, filename);
 					
 					for (i=0; i < num; i++)
 					{
-						fread(&path_index, sizeof(path_index), 1, bfp);
+						if (fread(&path_index, sizeof(path_index), 1, bfp) != 1)
+							return WaypointLoadAbort(bfp, filename);
 						
 						if ((path_index >= 0) && (path_index < num_waypoints))
 							WaypointAddPath(index, path_index);
