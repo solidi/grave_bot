@@ -934,7 +934,7 @@ void StartFrame()
 				char c_topcolor[4];
 				char c_bottomcolor[4];
 
-				sprintf(c_skill, "%d", bots[index].bot_skill);
+				sprintf(c_skill, "%d", bots[index].bot_skill + 1);  // BotCreate expects 1-5
 				sprintf(c_topcolor, "%d", bots[index].top_color);
 				sprintf(c_bottomcolor, "%d", bots[index].bottom_color);
 				
