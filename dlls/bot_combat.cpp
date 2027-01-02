@@ -6769,6 +6769,9 @@ float BotAssessPrimaryAmmo( bot_t *pBot, int weapon_id )
 		return AMMO_NONE;
 
 	int select_index = WeaponGetSelectIndex(weapon_id);
+	// weapon not in the bot select table (e.g. weapon_tripmine): no entry to read
+	if (select_index < 0)
+		return AMMO_NONE;
 
 	int max = weapon_defs[weapon_id].iAmmo1Max;
 	if (mod_id == SI_DLL)
@@ -6819,6 +6822,9 @@ float BotAssessSecondaryAmmo( bot_t *pBot, int weapon_id )
 		return AMMO_NONE;
 
 	int select_index = WeaponGetSelectIndex(weapon_id);
+	// weapon not in the bot select table (e.g. weapon_tripmine): no entry to read
+	if (select_index < 0)
+		return AMMO_NONE;
 
 	int max = weapon_defs[weapon_id].iAmmo2Max;
 	if (mod_id == SI_DLL)
