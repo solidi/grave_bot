@@ -1811,6 +1811,15 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 	if (bfp != NULL)
 	{
 		fread(&header, sizeof(header), 1, bfp);
+
+		// a corrupt or foreign header must not overrun waypoints[] / paths[]
+		if ((header.number_of_waypoints < 0) || (header.number_of_waypoints > MAX_WAYPOINTS))
+		{
+			sprintf(msg, "Grave Bot waypoint file has an invalid count (%d)!\n", header.number_of_waypoints);
+			SERVER_PRINT( msg);
+			fclose(bfp);
+			return FALSE;
+		}
 		
 		header.filetype[7] = 0;
 		if (strcmp(header.filetype, "HPB_bot") == 0)
@@ -1853,7 +1862,8 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 					{
 						fread(&path_index, sizeof(path_index), 1, bfp);
 						
-						WaypointAddPath(index, path_index);
+						if ((path_index >= 0) && (path_index < num_waypoints))
+							WaypointAddPath(index, path_index);
 					}
 				}
 				SERVER_PRINT( "HPB_Bot waypoints loaded...\n");
@@ -1907,7 +1917,8 @@ bool WaypointLoad(edict_t *pEntity, char *ext)
 					{
 						fread(&path_index, sizeof(path_index), 1, bfp);
 						
-						WaypointAddPath(index, path_index);
+						if ((path_index >= 0) && (path_index < num_waypoints))
+							WaypointAddPath(index, path_index);
 					}
 				}
 				SERVER_PRINT( "Grave Bot waypoints loaded...\n");
