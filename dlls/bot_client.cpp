@@ -129,6 +129,8 @@ void BotClient_Valve_WeaponList(void *p, edict_t *pEdict)
 	}
 	else if (state == 9)
 	{
+		state = 0;
+
 		bot_weapon.iMaxClip = *static_cast<int *>(p);
 		// store away this weapon with it's ammo information...
 		weapon_defs[bot_weapon.iId] = bot_weapon;
